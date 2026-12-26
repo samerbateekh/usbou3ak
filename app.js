@@ -6,7 +6,7 @@ const MONTHS = ['كانون الثاني','شباط','آذار','نيسان','أ
 const CO = {airhomes:'Air Homes', brand:'البراند'};
 const app = document.getElementById('app');
 let data = null, view = 'decide', loadedAt = null, open = null; // open = كود القطعة المفتوحة
-let team = null, boss = null, report = false; // boss = رقم المدير المفتوح
+let team = null, boss = null, report = false, linking = false, wake = {}; // boss = رقم المدير المفتوح
 let company = 'airhomes', detail = null; // كل شركة لحالها
 try { if (CO[localStorage.getItem('co')]) company = localStorage.getItem('co'); } catch {}
 
@@ -149,7 +149,7 @@ function panel(p, shown){
 function button(cls, onclick, ...kids){ const b = el('button', cls, ...kids); b.onclick = onclick; return b; }
 
 const own = () => data.filter(p => p.company === company);
-function go(v){ view = v; open = null; detail = null; boss = null; render(); scrollTo(0,0); }
+function go(v){ view = v; open = null; detail = null; boss = null; linking = false; render(); scrollTo(0,0); }
 
 const num = n => String(n).padStart(2,'0');
 const todo = p => stuck(p) ? (p.block_reason || 'السبب غير معروف') : ({'فكرة':'اختار','تصوير':'صوّر','جاهز للموافقة':'وافق'}[p.stage] || 'شوف') + ' ‹';
@@ -206,6 +206,28 @@ function renderRest(){
   }
 }
 const dot = s => s === 'في شي واقف' ? 'stop' : s === 'ماشي' ? 'ok' : 'unk';
+// التنبيه الفوري: رابط ومفتاح المدير بينحفظوا بقاعدة البيانات وما بينقروا من جديد
+async function rpc(name, body){
+  const r = await fetch(`${URL_}/rest/v1/rpc/${name}`, {method:'POST', headers:{...authHeaders(), 'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  if (!r.ok) throw new Error(name + ' ' + r.status);
+  return r.json();
+}
+function wakeBox(){
+  const co = company, state = wake[co];
+  const toggle = button('second', () => { linking = !linking; render(); },
+    state === 'set' ? 'التنبيه الفوري: مربوط ✓' : state === 'none' ? 'اربط التنبيه الفوري' : 'التنبيه الفوري: غير معروف');
+  toggle.setAttribute('aria-expanded', linking);
+  if (!linking) return [toggle];
+  const url = el('input'); url.type = 'url'; url.placeholder = 'رابط الـ webhook'; url.dir = 'ltr'; url.autocomplete = 'off';
+  const key = el('input'); key.type = 'password'; key.placeholder = 'المفتاح'; key.dir = 'ltr'; key.autocomplete = 'new-password';
+  const msg = el('div','err'); msg.hidden = true;
+  const save = button('primary', async () => {
+    save.disabled = true; msg.hidden = true;
+    try { await rpc('owner_set_wake', {p_company:co, p_url:url.value, p_key:key.value}); wake[co] = 'set'; linking = false; render(); }
+    catch { msg.textContent = 'ما انحفظ. تأكد إن الرابط بيبلش بـ https والمفتاح كامل.'; msg.hidden = false; save.disabled = false; }
+  }, 'حفظ');
+  return [toggle, el('div','col', url, key, save, msg)];
+}
 function renderTeam(){
   app.append(...(boss === null ? [el('h1','','الفريق')] : []));
   if (!team) return app.append(el('div','empty','ما قدرت اقرأ الفريق، فما بعرف شو وضعه.'));
@@ -215,20 +237,21 @@ function renderTeam(){
     boss = null;
     const bosses = mine_.filter(x => x.manager);
     if (!bosses.length) return app.append(el('div','empty','لسا ما ضفنا مدير هالقسم'));
-    return app.append(...bosses.map(b => button('box boss ' + dot(b.state), () => { boss = b.id; report = false; render(); scrollTo(0,0); },
+    return app.append(...bosses.map(b => button('box boss ' + dot(b.state), () => { boss = b.id; report = false; linking = false; render(); scrollTo(0,0); },
       el('div','lab',b.name), el('div','big',b.state), el('div','note', `${b.note || (b.report ? '' : 'ما وصل منه تقرير · ')}${bots.length} بوتات ‹`))));
   }
   const rep = button('second', () => { report = !report; render(); }, 'آخر تقرير');
   rep.setAttribute('aria-expanded', report);
-  app.append(button('back', () => { boss = null; render(); }, '→ رجوع'), el('h1','',m.name), rep);
+  app.append(button('back', () => { boss = null; linking = false; render(); }, '→ رجوع'), el('h1','',m.name), rep);
   if (report) app.append(el('div','empty report', m.report || 'ما وصل تقرير لسا'));
+  app.append(...wakeBox());
   app.append(el('h2','', `بوتات القسم (${bots.length})`), el('div','list', ...bots.map(b =>
     el('div','line ' + dot(b.state), el('u'), el('span','',b.name), el('small','', b.note || b.state)))));
 }
 function render(){
   const top = el('div','switch', ...Object.entries(CO).map(([k, name]) => {
     const n = data.filter(p => p.company === k && mine(p)).length;
-    const b = button(k === company ? 'on' : '', () => { company = k; try { localStorage.setItem('co', k); } catch {} go(view); }, name, n ? el('i','',String(n)) : null);
+    const b = button(k === company ? 'on' : '', () => { company = k; linking = false; try { localStorage.setItem('co', k); } catch {} go(view); }, name, n ? el('i','',String(n)) : null);
     b.setAttribute('aria-pressed', k === company); return b;
   }));
   app.replaceChildren(top);
@@ -259,6 +282,7 @@ async function load(){
   try {
     data = await fetchPieces();
     team = await fetchTeam();
+    for (const k in CO) wake[k] = await rpc('owner_wake_status', {p_company:k}).catch(() => undefined);
     loadedAt = new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'}).format(new Date());
     render();
   } catch (err) {
@@ -266,6 +290,6 @@ async function load(){
     app.replaceChildren(el('h1','','أسبوعك'), el('div','err','ما قدرت اقرأ البيانات، فما بعرف شو الوضع هلق.'), button('primary', load, 'جرّب مرة تانية'));
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !open && !detail && !report && store.get()) load(); });
-setInterval(() => { if (!document.hidden && !open && !detail && !report && data && store.get()) load(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !open && !detail && !report && !linking && store.get()) load(); });
+setInterval(() => { if (!document.hidden && !open && !detail && !report && !linking && data && store.get()) load(); }, 60000);
 load();
