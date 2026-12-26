@@ -228,25 +228,40 @@ function wakeBox(){
   }, 'حفظ');
   return [toggle, el('div','col', url, key, save, msg)];
 }
+// «ماشي» بلا تحديث من يومين ما بتنحسب
+const eff = x => x.state === 'ماشي' && !(Date.now() - Date.parse(x.state_at) < 48 * 3600e3) ? 'غير معروف' : x.state;
+const stateTime = x => x.state_at ? new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/Istanbul', day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit'}).format(new Date(x.state_at)) : '';
+const groupOf = m => team.filter(x => !x.manager && x.company === m.company && x.grp === m.grp);
 function renderTeam(){
   app.append(...(boss === null ? [el('h1','','الفريق')] : []));
   if (!team) return app.append(el('div','empty','ما قدرت اقرأ الفريق، فما بعرف شو وضعه.'));
-  const mine_ = team.filter(x => x.company === company), bots = mine_.filter(x => !x.manager);
-  const m = mine_.find(x => x.manager && x.id === boss);
+  const bosses = team.filter(x => x.manager && (x.company === company || x.company === 'shared'));
+  const m = bosses.find(x => x.id === boss);
   if (!m) {
     boss = null;
-    const bosses = mine_.filter(x => x.manager);
-    if (!bosses.length) return app.append(el('div','empty','لسا ما ضفنا مدير هالقسم'));
-    return app.append(...bosses.map(b => button('box boss ' + dot(b.state), () => { boss = b.id; report = false; linking = false; render(); scrollTo(0,0); },
-      el('div','lab',b.name), el('div','big',b.state), el('div','note', `${b.note || (b.report ? '' : 'ما وصل منه تقرير · ')}${bots.length} بوتات ‹`))));
+    if (!bosses.some(x => x.company === company)) app.append(el('div','empty','لسا ما ضفنا مدير هالقسم'));
+    return app.append(...bosses.map(b => {
+      const bots = groupOf(b), group = b.grp === 'followup'; // المتابعة مجموعة، مو بوت إلو رئيس
+      const stops = (group ? bots : [b, ...bots]).filter(x => eff(x) === 'في شي واقف').length;
+      const state = stops ? 'في شي واقف' : group ? (bots.every(x => eff(x) === 'ماشي') ? 'ماشي' : 'غير معروف') : eff(b);
+      const info = [b.company === 'shared' ? 'مشترك للشركتين' : '', stops ? stops + ' واقف' : '', b.grp === 'site' ? b.note : '', bots.length ? bots.length + ' بوتات' : ''].filter(Boolean).join(' · ');
+      return button('box boss ' + dot(state), () => { boss = b.id; report = false; linking = false; render(); scrollTo(0,0); },
+        el('div','lab',b.name), el('div','big',state), el('div','note', info + ' ‹'));
+    }));
   }
-  const rep = button('second', () => { report = !report; render(); }, 'آخر تقرير');
-  rep.setAttribute('aria-expanded', report);
-  app.append(button('back', () => { boss = null; linking = false; render(); }, '→ رجوع'), el('h1','',m.name), rep);
-  if (report) app.append(el('div','empty report', m.report || 'ما وصل تقرير لسا'));
-  app.append(...wakeBox());
-  app.append(el('h2','', `بوتات القسم (${bots.length})`), el('div','list', ...bots.map(b =>
-    el('div','line ' + dot(b.state), el('u'), el('span','',b.name), el('small','', b.note || b.state)))));
+  const bots = groupOf(m);
+  app.append(button('back', () => { boss = null; linking = false; render(); }, '→ رجوع'), el('h1','',m.name));
+  if (m.grp === '' || m.report) {
+    const rep = button('second', () => { report = !report; render(); }, 'آخر تقرير');
+    rep.setAttribute('aria-expanded', report);
+    app.append(rep);
+    if (report) app.append(el('div','empty report', m.report || 'ما وصل تقرير لسا'));
+  }
+  if (m.grp === '') app.append(...wakeBox()); // التنبيه الفوري لمدير الشركة بس
+  const row = b => el('div','line ' + dot(eff(b)), el('u'), el('span','',b.name),
+    el('small','', [eff(b) === b.state ? b.note || b.state : eff(b), stateTime(b)].filter(Boolean).join(' · ')));
+  if (m.grp !== '' && m.grp !== 'followup') app.append(el('div','list', row(m)));
+  if (bots.length) app.append(el('h2','', `بوتات القسم (${bots.length})`), el('div','list', ...bots.map(row)));
 }
 function render(){
   const top = el('div','switch', ...Object.entries(CO).map(([k, name]) => {
