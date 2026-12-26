@@ -163,6 +163,8 @@ function render(){
     b.setAttribute('aria-pressed', k === company); return b;
   }));
   app.replaceChildren(top);
+  document.body.dataset.co = company;
+  document.querySelector('meta[name=theme-color]').content = company === 'brand' ? '#1F1020' : '#0F1420';
   ({decide:renderDecide, week:renderWeek, rest:renderRest})[view]();
   const nStuck = own().filter(p => stuck(p) || late(p)).length;
   const tab = (v, name, n) => { const b = button(v === view ? 'on' : '', () => go(v), name, n ? el('i','',String(n)) : null); b.setAttribute('aria-current', v === view); return b; };
@@ -171,6 +173,7 @@ function render(){
     el('nav','', tab('decide','قرارك', own().filter(mine).length), tab('week','أسبوعك'), tab('rest','الباقي', nStuck)));
 }
 function login(msg){
+  delete document.body.dataset.co;
   const email = el('input'); email.type = 'email'; email.placeholder = 'الإيميل'; email.autocomplete = 'username'; email.required = true;
   const pass = el('input'); pass.type = 'password'; pass.placeholder = 'كلمة السر'; pass.autocomplete = 'current-password'; pass.required = true;
   const go = el('button','primary','دخول');
