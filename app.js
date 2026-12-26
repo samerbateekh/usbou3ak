@@ -57,6 +57,35 @@ async function decide(p, action, extra = {}, retry = true){
   if (r.status === 401 && retry) { await auth('refresh_token', {refresh_token:s.refresh}); return decide(p, action, extra, false); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || 'error ' + r.status);
 }
+// المعاينة: ملف خاص اسمه كود القطعة، برابط مؤقت لصاحب اللوحة بس
+const authHeaders = () => ({apikey:KEY, Authorization:`Bearer ${store.get().access}`});
+async function preview(p, slot){
+  try {
+    const r = await fetch(`${URL_}/storage/v1/object/sign/previews/${encodeURIComponent(p.code)}`, {method:'POST',
+      headers:{...authHeaders(), 'Content-Type':'application/json'}, body:JSON.stringify({expiresIn:3600})});
+    if (!r.ok) { slot.textContent = 'ما في معاينة لهالقطعة لسا.'; return; }
+    const src = `${URL_}/storage/v1${(await r.json()).signedURL}`;
+    const img = el('img','media'); img.alt = 'معاينة';
+    img.onerror = () => { const v = el('video','media'); v.controls = true; v.playsInline = true; v.src = src; slot.replaceChildren(v); };
+    img.src = src; slot.replaceChildren(img);
+  } catch { slot.textContent = 'ما قدرت جيب المعاينة.'; }
+}
+function uploader(p, slot, msg){
+  const input = el('input'); input.type = 'file'; input.accept = 'image/*,video/*'; input.hidden = true;
+  const b = button('second', () => input.click(), 'ارفع ملف تجربة');
+  input.onchange = async () => {
+    const f = input.files[0]; if (!f) return;
+    b.disabled = true; b.textContent = 'عم يترفع…'; msg.hidden = true;
+    try {
+      const r = await fetch(`${URL_}/storage/v1/object/previews/${encodeURIComponent(p.code)}`, {method:'POST',
+        headers:{...authHeaders(), 'Content-Type':f.type, 'x-upsert':'true'}, body:f});
+      if (!r.ok) throw 0;
+      await preview(p, slot);
+    } catch { msg.textContent = 'ما انرفع الملف. الحد 50 ميغا.'; msg.hidden = false; }
+    b.disabled = false; b.textContent = 'ارفع ملف تجربة'; input.value = '';
+  };
+  return el('div','col', b, input);
+}
 function panel(p){
   const box = el('div','panel'), msg = el('div','err'); msg.hidden = true;
   const run = async (action, extra) => {
@@ -67,9 +96,9 @@ function panel(p){
       msg.hidden = false; box.querySelectorAll('button').forEach(b => b.disabled = false);
     }
   };
+  const slot = el('div','sub','عم جيب المعاينة…'); box.append(slot); preview(p, slot);
   if (p.samer_note) box.append(el('div','sub', 'ملاحظتك: ' + p.samer_note));
   if (/^https:\/\//.test(p.file_url || '')) { const a = el('a','file','افتح الملف'); a.href = p.file_url; a.target = '_blank'; a.rel = 'noopener noreferrer'; box.append(a); }
-  else if (p.stage === 'جاهز للموافقة') box.append(el('div','sub','الملف مو مرفوع على اللوحة، شوفه قبل ما توافق.'));
   const row = el('div','row');
   if (!p.code.startsWith('TEST-')) { box.append(el('div','sub','الأزرار هلق للتجربة بس، على قطع TEST.')); return box; }
   if (p.stage === 'جاهز للموافقة' && !stuck(p)) row.append(button('primary', () => run('approve'), 'موافق'));
@@ -82,7 +111,7 @@ function panel(p){
     note.focus();
   }, 'تعديل'));
   if (p.stage !== 'منشور') { let sure = false; const x = button('link', () => { if (sure) return run('cancel'); sure = true; x.textContent = 'اكبس كمان مرة للإلغاء'; }, 'إلغاء القطعة'); row.append(x); }
-  box.append(row, msg);
+  box.append(row, uploader(p, slot, msg), msg);
   return box;
 }
 function button(cls, onclick, ...kids){ const b = el('button', cls, ...kids); b.onclick = onclick; return b; }
