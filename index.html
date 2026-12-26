@@ -6,9 +6,11 @@
 <meta name="theme-color" content="#0F1420">
 <meta name="robots" content="noindex">
 <title>أسبوعك</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#0F1420;color:#F2F4F8;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif}
+body{margin:0;background:#0F1420;color:#F2F4F8;font-family:'Tajawal',system-ui,sans-serif;font-size:17px}
 main{max-width:430px;margin:0 auto;padding:16px 16px 100px;display:flex;flex-direction:column;gap:10px}
 h1{margin:0;font-size:28px}
 .sub{font-size:14px;color:#9AA3B5}
@@ -50,21 +52,55 @@ nav button.on{background:#2B354C;color:#F2F4F8}
 i{font-style:normal;display:inline-block;margin-inline-start:6px;background:#F0B429;color:#0F1420;border-radius:10px;padding:0 7px;font-size:12px}
 .card.small{min-height:52px}
 h2{font-size:16px;margin:8px 0 0}
-body[data-co=brand]{background:#1F1020}
-body[data-co=brand] :is(.sub,.date,.link,.txt small,.bar .m,.switch button,nav button){color:#C3A6C0}
-body[data-co=brand] :is(.bar,input,.panel,.switch,nav){background:#331A35}
-body[data-co=brand] :is(.second,nav button.on){background:#4F2A52;color:#F2F4F8}
-body[data-co=brand] textarea{background:#1F1020;border-color:#66406A}
-body[data-co=brand] input{border-color:#66406A}
-body[data-co=brand] .empty{border-color:#66406A;color:#C3A6C0}
-body[data-co=brand] .switch button.on{background:#E58FD0;color:#1F1020}
-body[data-co=brand] .go{background:#3A1F45}body[data-co=brand] .go .thumb{background:#8A4A9E}body[data-co=brand] .go .st{color:#E3B0F0}
-body[data-co=brand] .file{color:#E3B0F0}
+body[data-co=brand]{background:#082F38;color:#F5EBDD}
+body[data-co=brand] :is(.sub,.date,.link,.txt small,.bar .m,.switch button,nav button){color:#A9CBD0}
+body[data-co=brand] .date b{color:#F5EBDD}
+body[data-co=brand] :is(.bar,input,.panel,.switch,nav){background:#0D4A54}
+body[data-co=brand] :is(input,textarea,.empty){border-color:#3BAFA9}
+body[data-co=brand] textarea{background:#082F38}
+body[data-co=brand] .empty{color:#A9CBD0;border-color:#1F6A70}
+body[data-co=brand] .second{background:#0B1F2A;color:#F5EBDD}
+body[data-co=brand] .primary{background:#F39A4C;color:#0B1F2A}
+body[data-co=brand] .switch button.on{background:#F39A4C;color:#0B1F2A}
+body[data-co=brand] nav button.on{background:#0B1F2A;color:#F39A4C}
+body[data-co=brand] i{background:#F39A4C;color:#0B1F2A}body[data-co=brand] .switch button.on i{background:#0B1F2A;color:#F5EBDD}
+body[data-co=brand] .go{background:#12304A}body[data-co=brand] .go .thumb{background:#3BAFA9;color:#0B1F2A}body[data-co=brand] .go .st{color:#6FD3CD}
+body[data-co=brand] .you{background:#F5EBDD;border-color:#F39A4C;color:#0B1F2A}body[data-co=brand] .you .txt small{color:#4A5C66}body[data-co=brand] .you .st{color:#A04F0C}body[data-co=brand] .you .thumb{background:#F39A4C;color:#0B1F2A}
+body[data-co=brand] .ok{background:#0D4A54}body[data-co=brand] .ok .thumb{background:#1F7F6E}body[data-co=brand] .ok .st{color:#8BE3C4}
+body[data-co=brand] .file{color:#F39A4C}
+body[data-co=airhomes]{background:#F7F2EE;color:#2C3E37}
+body[data-co=airhomes] :is(.sub,.date,.link,.txt small,.bar .m,.switch button,nav button){color:#66746D}
+body[data-co=airhomes] .date b{color:#2C3E37}
+body[data-co=airhomes] h1{color:#054232}
+body[data-co=airhomes] :is(.bar,input,.panel,.switch,nav){background:#EFE4DA}
+body[data-co=airhomes] :is(input,textarea){border-color:#D8C8B8;color:#2C3E37}
+body[data-co=airhomes] textarea{background:#FFFDFB}
+body[data-co=airhomes] .second{background:#FFFDFB;color:#2C3E37}
+body[data-co=airhomes] .primary{background:#054232;color:#F7F2EE}
+body[data-co=airhomes] .switch button.on{background:#054232;color:#F7F2EE}
+body[data-co=airhomes] nav button.on{background:#FFFDFB;color:#054232}
+body[data-co=airhomes] i{background:#E3B866;color:#05261E}
+body[data-co=airhomes] .card{box-shadow:0 2px 8px #05261E14}
+body[data-co=airhomes] .go{background:#FFFDFB}body[data-co=airhomes] .go .thumb{background:#054232;color:#F7F2EE}body[data-co=airhomes] .go .st{color:#054232}
+body[data-co=airhomes] .you{background:#FBEFD6;border-color:#E3B866}body[data-co=airhomes] .you .thumb{background:#E3B866;color:#05261E}body[data-co=airhomes] .you .st{color:#A4542F}
+body[data-co=airhomes] .ok{background:#E2EDE7}body[data-co=airhomes] .ok .thumb{background:#054232;color:#F7F2EE}body[data-co=airhomes] .ok .st{color:#05624A}
+body[data-co=airhomes] .stop{background:#FBE4E1}body[data-co=airhomes] .stop .st{color:#A72B22}body[data-co=airhomes] .err{background:#FBE4E1;color:#7A1F18}
+body[data-co=airhomes] .empty{border-color:#D8C8B8;color:#66746D;box-shadow:none}
+body[data-co=airhomes] .file{color:#A4542F}
+body[data-co=airhomes]{background:#EFE4DA}body[data-co=airhomes] h1{color:#BF6E50}
+body[data-co=airhomes] .switch{background:#05261E}body[data-co=airhomes] .switch button{color:#EFE4DA!important}body[data-co=airhomes] .switch button.on{background:#F7F2EE;color:#05261E!important}body[data-co=airhomes] .switch button.on i{background:#D58D6E;color:#05261E}
+body[data-co=airhomes] nav{background:#05261E!important}body[data-co=airhomes] nav button{color:#EFE4DA!important}body[data-co=airhomes] nav button.on{background:#054232;color:#D58D6E!important}
+body[data-co=airhomes] .date b{color:#05261E}body[data-co=airhomes] i{background:#D58D6E;color:#05261E}
+body[data-co=airhomes] .go,body[data-co=airhomes] .ok{background:#F7F2EE;box-shadow:0 4px 12px #05261E26}body[data-co=airhomes] .go .thumb{background:#05261E;color:#D58D6E}
+body[data-co=airhomes] .you{background:#F7F2EE;border-color:#D58D6E}body[data-co=airhomes] .you .thumb{background:#D58D6E;color:#05261E}body[data-co=airhomes] .you .st{color:#BF6E50}
+body[data-co=airhomes] .empty{border-color:#D58D6E80}
+body[data-co=airhomes] :is(.panel,.bar,input){background:#F7F2EE}
+body[data-co=airhomes] .second{background:#FFFDFB;border:1px solid #D8C8B8}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main id="app"></main>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
