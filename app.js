@@ -34,6 +34,7 @@ const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDa
 
 const stuck = p => p.status === 'واقفة' && p.stage !== 'منشور';
 const mine = p => !stuck(p) && p.stage !== 'منشور' && (p.status === 'ناطرة سامر' || p.stage === 'جاهز للموافقة' || p.stage === 'تصوير');
+const late = p => p.publish_date && p.publish_date < today() && p.stage !== 'منشور';
 function look(p){
   if (stuck(p)) return ['stop', 'واقف: ' + (p.block_reason || 'السبب غير معروف')];
   if (p.stage === 'منشور') return ['ok', 'منشور'];
@@ -59,6 +60,8 @@ function renderWeek(){
   const a = el('span','', `ناطرك ${nMine}`); a.style.color = '#FFCF5C';
   const b = el('span','', `واقف ${nStuck}`); b.style.color = '#FF9B93';
   const left = el('span','', a, ' · ', b);
+  const nLate = data.filter(late).length;
+  if (nLate) { const c = el('span','', `فات موعدها ${nLate}`); c.style.color = '#FF9B93'; left.append(' · ', c); }
   app.replaceChildren(
     el('h1','','أسبوعك'),
     el('div','sub', `${fmt(days[0])} – ${fmt(days[6])} · ${ready} من ${inWeek.length} جاهزين`),
@@ -75,7 +78,10 @@ function renderWeek(){
 }
 function renderList(){
   app.replaceChildren(button('bar', () => { view = 'week'; render(); }, '→ رجوع للأسبوع'));
-  for (const [title, items] of [['ناطرك', data.filter(mine)], ['واقف', data.filter(stuck)], ['بلا يوم نشر', data.filter(p => !p.publish_date && !mine(p) && !stuck(p) && p.stage !== 'منشور')]]) {
+  // كل قطعة مو منشورة لازم تبين بقسم واحد على الأقل
+  const end = addDays(today(), 6), rest = data.filter(p => !mine(p) && !stuck(p) && !late(p) && p.stage !== 'منشور');
+  for (const [title, items] of [['ناطرك', data.filter(mine)], ['واقف', data.filter(stuck)], ['فات موعدها وما انتشرت', data.filter(late)],
+    ['بعد هالأسبوع', rest.filter(p => p.publish_date > end)], ['بلا يوم نشر', rest.filter(p => !p.publish_date)]]) {
     app.append(el('h2','', `${title} (${items.length})`), ...items.map(card));
   }
 }
