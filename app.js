@@ -5,7 +5,9 @@ const DAYS = ['الأحد','الإثنين','الثلاثا','الأربعا','�
 const MONTHS = ['كانون الثاني','شباط','آذار','نيسان','أيار','حزيران','تموز','آب','أيلول','تشرين الأول','تشرين الثاني','كانون الأول'];
 const CO = {airhomes:'Air Homes', brand:'البراند'};
 const app = document.getElementById('app');
-let data = null, view = 'week', loadedAt = null, open = null; // open = كود القطعة المفتوحة
+let data = null, view = 'decide', loadedAt = null, open = null; // open = كود القطعة المفتوحة
+let company = 'airhomes', skip = 0; // كل شركة لحالها
+try { if (CO[localStorage.getItem('co')]) company = localStorage.getItem('co'); } catch {}
 
 const store = {
   get(){ try { return JSON.parse(localStorage.getItem('s')); } catch { return this.mem || null; } },
@@ -116,44 +118,57 @@ function panel(p){
 }
 function button(cls, onclick, ...kids){ const b = el('button', cls, ...kids); b.onclick = onclick; return b; }
 
+const own = () => data.filter(p => p.company === company);
+function go(v){ view = v; open = null; skip = 0; render(); scrollTo(0,0); }
+
+function renderDecide(){
+  const list = own().filter(mine);
+  app.append(el('h1','','قرارك'));
+  if (!list.length) return app.append(el('div','card empty', el('span','txt', el('b','','ما في شي ناطرك'), el('small','', 'كلشي ماشي'))));
+  const i = skip % list.length, p = list[i], [cls, state] = look(p);
+  app.append(el('div','sub', `${i+1} من ${list.length}`),
+    el('div','card ' + cls, el('span','thumb', p.kind || '؟'), el('span','txt', el('b','',p.title || p.code), el('span','st',state), el('small','',p.code))),
+    panel(p));
+  if (list.length > 1) app.append(button('second', () => { skip++; render(); }, 'التالي ←'));
+}
 function renderWeek(){
   const start = today(), days = [...Array(7)].map((_,i) => addDays(start,i));
-  const inWeek = data.filter(p => days.includes(p.publish_date));
+  const inWeek = own().filter(p => days.includes(p.publish_date));
   const ready = inWeek.filter(p => ['موافق عليه','منشور'].includes(p.stage) && !stuck(p)).length;
   const fmt = d => `${+d.slice(8)} ${MONTHS[+d.slice(5,7)-1]}`;
-  const nMine = data.filter(mine).length, nStuck = data.filter(stuck).length;
-  const a = el('span','', `ناطرك ${nMine}`); a.style.color = '#FFCF5C';
-  const b = el('span','', `واقف ${nStuck}`); b.style.color = '#FF9B93';
-  const left = el('span','', a, ' · ', b);
-  const nLate = data.filter(late).length;
-  if (nLate) { const c = el('span','', `فات موعدها ${nLate}`); c.style.color = '#FF9B93'; left.append(' · ', c); }
-  app.replaceChildren(
-    el('h1','','أسبوعك'),
-    el('div','sub', `${fmt(days[0])} – ${fmt(days[6])} · ${ready} من ${inWeek.length} جاهزين`),
-    button('bar', () => { view = 'list'; open = null; render(); }, left, el('span','m','شوفهن ←'))
-  );
+  app.append(el('h1','','أسبوعك'), el('div','sub', `${fmt(days[0])} – ${fmt(days[6])} · ${ready} من ${inWeek.length} جاهزين`));
   for (const d of days) {
     const col = el('div','col');
     const items = inWeek.filter(p => p.publish_date === d);
     if (items.length) col.append(...items.map(card));
-    else col.append(el('div','card empty', el('span','thumb','؟'), el('span','txt', el('b','','يوم فاضي'), el('small','','ما في قطعة لسا'))));
+    else col.append(el('div','card empty small', el('span','txt', el('small','','ما في قطعة'))));
     const date = el('div','date', DAYS[new Date(d+'T00:00:00Z').getUTCDay()], el('b','', String(+d.slice(8))));
     app.append(el('div','day', date, col));
   }
 }
-function renderList(){
-  app.replaceChildren(button('bar', () => { view = 'week'; open = null; render(); }, '→ رجوع للأسبوع'));
-  // كل قطعة مو منشورة لازم تبين بقسم واحد على الأقل
-  const end = addDays(today(), 6), rest = data.filter(p => !mine(p) && !stuck(p) && !late(p) && p.stage !== 'منشور');
-  for (const [title, items] of [['ناطرك', data.filter(mine)], ['واقف', data.filter(stuck)], ['فات موعدها وما انتشرت', data.filter(late)],
-    ['بعد هالأسبوع', rest.filter(p => p.publish_date > end)], ['بلا يوم نشر', rest.filter(p => !p.publish_date)]]) {
-    app.append(el('h2','', `${title} (${items.length})`), ...items.map(card));
+function renderRest(){
+  const end = addDays(today(), 6), all = own();
+  const rest = all.filter(p => !mine(p) && !stuck(p) && !late(p) && p.stage !== 'منشور');
+  app.append(el('h1','','الباقي'));
+  for (const [title, items] of [['واقف', all.filter(stuck)], ['فات موعدها', all.filter(p => late(p) && !stuck(p))],
+    ['ماشي هالأسبوع', rest.filter(p => p.publish_date && p.publish_date <= end)], ['بعدين', rest.filter(p => p.publish_date > end)],
+    ['بلا يوم نشر', rest.filter(p => !p.publish_date)], ['منشور', all.filter(p => p.stage === 'منشور')]]) {
+    if (items.length) app.append(el('h2','', `${title} (${items.length})`), ...items.map(card));
   }
 }
 function render(){
-  view === 'week' ? renderWeek() : renderList();
+  const top = el('div','switch', ...Object.entries(CO).map(([k, name]) => {
+    const n = data.filter(p => p.company === k && mine(p)).length;
+    const b = button(k === company ? 'on' : '', () => { company = k; try { localStorage.setItem('co', k); } catch {} go(view); }, name, n ? el('i','',String(n)) : null);
+    b.setAttribute('aria-pressed', k === company); return b;
+  }));
+  app.replaceChildren(top);
+  ({decide:renderDecide, week:renderWeek, rest:renderRest})[view]();
+  const nStuck = own().filter(p => stuck(p) || late(p)).length;
+  const tab = (v, name, n) => { const b = button(v === view ? 'on' : '', () => go(v), name, n ? el('i','',String(n)) : null); b.setAttribute('aria-current', v === view); return b; };
   app.append(el('div','sub', `آخر تحديث ${loadedAt}`),
-    button('link', () => { store.set(null); data = null; view = 'week'; login(); }, 'تسجيل خروج'));
+    button('link', () => { store.set(null); data = null; view = 'decide'; login(); }, 'تسجيل خروج'),
+    el('nav','', tab('decide','قرارك', own().filter(mine).length), tab('week','أسبوعك'), tab('rest','الباقي', nStuck)));
 }
 function login(msg){
   const email = el('input'); email.type = 'email'; email.placeholder = 'الإيميل'; email.autocomplete = 'username'; email.required = true;
@@ -178,6 +193,6 @@ async function load(){
     app.replaceChildren(el('h1','','أسبوعك'), el('div','err','ما قدرت اقرأ البيانات، فما بعرف شو الوضع هلق.'), button('primary', load, 'جرّب مرة تانية'));
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !open && store.get()) load(); });
-setInterval(() => { if (!document.hidden && !open && data && store.get()) load(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !open && view !== 'decide' && store.get()) load(); });
+setInterval(() => { if (!document.hidden && !open && view !== 'decide' && data && store.get()) load(); }, 60000);
 load();
