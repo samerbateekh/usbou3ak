@@ -271,7 +271,7 @@ function render(){
   }));
   app.replaceChildren(top);
   document.body.dataset.co = company;
-  document.querySelector('meta[name=theme-color]').content = company === 'brand' ? '#06232A' : '#081511';
+  document.querySelector('meta[name=theme-color]').content = company === 'brand' ? '#F5EBDD' : '#F3EAD9';
   ({decide:renderDecide, week:renderWeek, rest:renderRest, team:renderTeam})[view]();
   const nStuck = own().filter(p => stuck(p) || late(p)).length;
   const tab = (v, ic, name, n) => { const b = button(v === view ? 'on' : '', () => go(v), icon(ic), el('span','', name, n ? el('i','',String(n)) : null)); b.setAttribute('aria-current', v === view); return b; };
