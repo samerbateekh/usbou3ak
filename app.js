@@ -6,6 +6,7 @@ const MONTHS = ['كانون الثاني','شباط','آذار','نيسان','أ
 const CO = {airhomes:'Air Homes', brand:'البراند'};
 const app = document.getElementById('app');
 let data = null, view = 'decide', loadedAt = null, open = null; // open = كود القطعة المفتوحة
+let team = null, boss = null, report = false; // boss = رقم المدير المفتوح
 let company = 'airhomes', detail = null; // كل شركة لحالها
 try { if (CO[localStorage.getItem('co')]) company = localStorage.getItem('co'); } catch {}
 
@@ -30,6 +31,14 @@ async function fetchPieces(retry = true){
   return r.json();
 }
 
+// الفريق (مدراء وبوتاتهن). إذا ما انقرا بيضل null وبتقول الصفحة هيك
+async function fetchTeam(){
+  try {
+    const r = await fetch(`${URL_}/rest/v1/team?select=*&order=ord.asc`, {headers:authHeaders(), cache:'no-store'});
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
 // تاريخ اسطنبول بصيغة YYYY-MM-DD
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Istanbul'}).format(new Date());
 const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); };
@@ -47,6 +56,7 @@ function look(p){
 const ICONS = {
   check:'<path d="M20 6 9 17l-5-5"/>', pen:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',
   cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+  team:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3.5 3.5 0 0 1 0 6M18 14c2 1 3 3 3 6"/>',
   list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'
 };
 function icon(name){ const s = document.createElement('span'); s.setAttribute('aria-hidden','true'); s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return s; }
@@ -139,7 +149,7 @@ function panel(p, shown){
 function button(cls, onclick, ...kids){ const b = el('button', cls, ...kids); b.onclick = onclick; return b; }
 
 const own = () => data.filter(p => p.company === company);
-function go(v){ view = v; open = null; detail = null; render(); scrollTo(0,0); }
+function go(v){ view = v; open = null; detail = null; boss = null; render(); scrollTo(0,0); }
 
 const num = n => String(n).padStart(2,'0');
 const todo = p => stuck(p) ? (p.block_reason || 'السبب غير معروف') : ({'فكرة':'اختار','تصوير':'صوّر','جاهز للموافقة':'وافق'}[p.stage] || 'شوف') + ' ‹';
@@ -195,6 +205,26 @@ function renderRest(){
     if (items.length) app.append(el('h2','', `${title} (${items.length})`), list(items));
   }
 }
+const dot = s => s === 'في شي واقف' ? 'stop' : s === 'ماشي' ? 'ok' : 'unk';
+function renderTeam(){
+  app.append(...(boss === null ? [el('h1','','الفريق')] : []));
+  if (!team) return app.append(el('div','empty','ما قدرت اقرأ الفريق، فما بعرف شو وضعه.'));
+  const mine_ = team.filter(x => x.company === company), bots = mine_.filter(x => !x.manager);
+  const m = mine_.find(x => x.manager && x.id === boss);
+  if (!m) {
+    boss = null;
+    const bosses = mine_.filter(x => x.manager);
+    if (!bosses.length) return app.append(el('div','empty','لسا ما ضفنا مدير هالقسم'));
+    return app.append(...bosses.map(b => button('box boss ' + dot(b.state), () => { boss = b.id; report = false; render(); scrollTo(0,0); },
+      el('div','lab',b.name), el('div','big',b.state), el('div','note', `${b.note || (b.report ? '' : 'ما وصل منه تقرير · ')}${bots.length} بوتات ‹`))));
+  }
+  const rep = button('second', () => { report = !report; render(); }, 'آخر تقرير');
+  rep.setAttribute('aria-expanded', report);
+  app.append(button('back', () => { boss = null; render(); }, '→ رجوع'), el('h1','',m.name), rep);
+  if (report) app.append(el('div','empty report', m.report || 'ما وصل تقرير لسا'));
+  app.append(el('h2','', `بوتات القسم (${bots.length})`), el('div','list', ...bots.map(b =>
+    el('div','line ' + dot(b.state), el('u'), el('span','',b.name), el('small','', b.note || b.state)))));
+}
 function render(){
   const top = el('div','switch', ...Object.entries(CO).map(([k, name]) => {
     const n = data.filter(p => p.company === k && mine(p)).length;
@@ -204,12 +234,12 @@ function render(){
   app.replaceChildren(top);
   document.body.dataset.co = company;
   document.querySelector('meta[name=theme-color]').content = company === 'brand' ? '#06232A' : '#081511';
-  ({decide:renderDecide, week:renderWeek, rest:renderRest})[view]();
+  ({decide:renderDecide, week:renderWeek, rest:renderRest, team:renderTeam})[view]();
   const nStuck = own().filter(p => stuck(p) || late(p)).length;
   const tab = (v, ic, name, n) => { const b = button(v === view ? 'on' : '', () => go(v), icon(ic), el('span','', name, n ? el('i','',String(n)) : null)); b.setAttribute('aria-current', v === view); return b; };
   app.append(el('div','sub', `آخر تحديث ${loadedAt}`),
     button('link', () => { store.set(null); data = null; view = 'decide'; login(); }, 'تسجيل خروج'),
-    el('nav','', tab('decide','check','قرارك', own().filter(mine).length), tab('week','cal','أسبوعك'), tab('rest','list','الباقي', nStuck)));
+    el('nav','', tab('decide','check','قرارك', own().filter(mine).length), tab('week','cal','أسبوعك'), tab('rest','list','الباقي', nStuck), tab('team','team','الفريق')));
 }
 function login(msg){
   delete document.body.dataset.co;
@@ -228,6 +258,7 @@ async function load(){
   if (!store.get()) return login();
   try {
     data = await fetchPieces();
+    team = await fetchTeam();
     loadedAt = new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'}).format(new Date());
     render();
   } catch (err) {
@@ -235,6 +266,6 @@ async function load(){
     app.replaceChildren(el('h1','','أسبوعك'), el('div','err','ما قدرت اقرأ البيانات، فما بعرف شو الوضع هلق.'), button('primary', load, 'جرّب مرة تانية'));
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !open && !detail && store.get()) load(); });
-setInterval(() => { if (!document.hidden && !open && !detail && data && store.get()) load(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !open && !detail && !report && store.get()) load(); });
+setInterval(() => { if (!document.hidden && !open && !detail && !report && data && store.get()) load(); }, 60000);
 load();
