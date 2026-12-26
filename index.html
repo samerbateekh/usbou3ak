@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#081511">
+<meta name="theme-color" content="#F3EAD9">
 <meta name="robots" content="noindex">
 <title>أسبوعك</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500&display=swap">
 <style>
-body{--bg:#081511;--surf:#0F211B;--surf2:#1F3A30;--ink:#F7F2EE;--mute:#93A59C;--line:#F7F2EE17;--pri:#E3B866;--pri-ink:#081511;--acc:#E3B866;--acc-ink:#E3B866;--done:#7CC9A4;--bad:#F08C7E;--media:#050E0B;--media-ink:#93A59C}
-body[data-co=brand]{--bg:#06232A;--surf:#0C333C;--surf2:#1C505A;--ink:#F5EBDD;--mute:#93B4BA;--line:#F5EBDD1A;--pri:#F39A4C;--pri-ink:#0B1F2A;--acc:#F39A4C;--acc-ink:#F39A4C;--done:#5FD0C6;--bad:#FF9B90;--media:#041A20;--media-ink:#93B4BA}
+body{--bg:#F3EAD9;--deep:#053428;--surf:#054232;--surf2:#12634C;--ink:#12261F;--mute:#5C6B62;--line:#12261F1F;--pri:#E3B866;--pri-ink:#081511;--acc:#E3B866;--acc-ink:#87611B;--done:#1C7450;--bad:#B03A2C;--s-ink:#F7F2EE;--s-mute:#ABC3B7;--s-done:#8BDBB5;--s-bad:#FFA294;--media:#032A20;--media-ink:#ABC3B7}
+body[data-co=brand]{--bg:#F5EBDD;--deep:#093A43;--surf:#0D4A54;--surf2:#1B6773;--ink:#0B1F2A;--mute:#52696F;--line:#0B1F2A1F;--pri:#F39A4C;--pri-ink:#0B1F2A;--acc:#F39A4C;--acc-ink:#9C4A0C;--done:#14706A;--bad:#B03A2C;--s-ink:#F5EBDD;--s-mute:#ABCDD3;--s-done:#76DDD2;--s-bad:#FFAAA0;--media:#06303A;--media-ink:#ABCDD3}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:'Readex Pro',system-ui,sans-serif;font-size:16px;line-height:1.6;font-variant-numeric:tabular-nums}
 main{max-width:430px;margin:0 auto;padding:16px 24px 96px;display:flex;flex-direction:column;gap:12px}
@@ -87,6 +87,8 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 .boss{width:100%;display:block;text-align:start}.boss.unk .big{color:var(--mute)}.boss.stop .big{color:var(--bad)}.boss.ok .big{color:var(--done)}
 .report{white-space:pre-wrap;text-align:start}
 .back{align-self:flex-start;color:var(--mute);font-size:14px;padding:4px 0}
+.box,.list,.hero,.empty,.switch,nav,.d.today,input,textarea{--ink:var(--s-ink);--mute:var(--s-mute);--line:#FFFFFF1F;--acc-ink:var(--acc);--done:var(--s-done);--bad:var(--s-bad);--bg:var(--deep);color:var(--ink)}
+.empty{background:var(--surf)}
 @media (min-width:900px){
 main:has(>nav){max-width:1240px;padding:32px 232px 32px 32px;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;align-content:start;align-items:start}
 main:has(>nav)>*{grid-column:1/-1}
@@ -109,6 +111,6 @@ main>.second,main>.col{justify-self:start;min-width:320px}
 </head>
 <body>
 <main id="app"></main>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
