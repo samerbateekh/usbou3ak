@@ -6,7 +6,7 @@ const MONTHS = ['كانون الثاني','شباط','آذار','نيسان','أ
 const CO = {airhomes:'Air Homes', brand:'البراند'};
 const app = document.getElementById('app');
 let data = null, view = 'decide', loadedAt = null, open = null; // open = كود القطعة المفتوحة
-let company = 'airhomes', skip = 0; // كل شركة لحالها
+let company = 'airhomes', detail = null; // كل شركة لحالها
 try { if (CO[localStorage.getItem('co')]) company = localStorage.getItem('co'); } catch {}
 
 const store = {
@@ -110,7 +110,7 @@ function panel(p, shown){
   const box = el('div','panel'), msg = el('div','err'); msg.hidden = true;
   const run = async (action, extra) => {
     box.querySelectorAll('button').forEach(b => b.disabled = true);
-    try { await decide(p, action, extra); open = null; await load(); }
+    try { await decide(p, action, extra); open = null; detail = null; await load(); }
     catch (e) {
       msg.textContent = e.message === 'stage changed' ? 'القطعة تغيرت من وقت ما فتحتها. حدّث الصفحة وراجعها.' : 'ما انحفظ. جرّب مرة تانية.';
       msg.hidden = false; box.querySelectorAll('button').forEach(b => b.disabled = false);
@@ -139,19 +139,40 @@ function panel(p, shown){
 function button(cls, onclick, ...kids){ const b = el('button', cls, ...kids); b.onclick = onclick; return b; }
 
 const own = () => data.filter(p => p.company === company);
-function go(v){ view = v; open = null; skip = 0; render(); scrollTo(0,0); }
+function go(v){ view = v; open = null; detail = null; render(); scrollTo(0,0); }
 
+const num = n => String(n).padStart(2,'0');
+const todo = p => stuck(p) ? (p.block_reason || 'السبب غير معروف') : ({'فكرة':'اختار','تصوير':'صوّر','جاهز للموافقة':'وافق'}[p.stage] || 'شوف') + ' ‹';
+function box(cls, label, value, ...kids){ return el('div','box ' + cls, el('div','lab',label), el('div','big',num(value)), ...kids); }
 function renderDecide(){
-  const items = own().filter(mine), i = items.length ? skip % items.length : 0, p = items[i];
-  app.append(el('h1','','قرارك', ...(p ? [el('span','',` ${i+1} من ${items.length}`)] : [])), week());
-  if (!p) return app.append(el('div','empty','ما في شي ناطرك'));
+  const p = own().find(x => x.code === detail);
+  if (p) return renderPiece(p);
+  detail = null;
+  const t = today(), end = addDays(t, 6), all = own(), waiting = all.filter(mine), halted = all.filter(stuck);
+  const ready = all.filter(x => ['موافق عليه','منشور'].includes(x.stage) && !stuck(x) && x.publish_date >= t && x.publish_date <= end).length;
+  const first = waiting.map(x => x.publish_date).filter(Boolean).sort()[0];
+  const note = !first ? '' : first < t ? 'في قطعة فات موعدها' : first === t ? 'أقربها اليوم' : `أقربها ${dayName(first)} ${+first.slice(8)}`;
+  app.append(el('h1','', MONTHS[+t.slice(5,7)-1], el('span','',' ' + t.slice(0,4))));
+  app.append(box('lead', 'ناطر قرارك', waiting.length, el('div','note', note), el('div','ph p2'), el('div','ph p1')),
+    el('div','two', box('bad','واقف', halted.length), box('good','جاهز هالأسبوع', ready)));
+  const counts = STAGES.map(s => all.filter(x => x.stage === s).length), max = Math.max(1, ...counts);
+  const names = ['فكرة','سكربت','تصوير','إنتاج','موافقتك','موافق','منشور'];
+  app.append(el('div','box', el('div','lab','القطع بكل مرحلة'), el('div','chart', ...counts.map((n,i) => {
+    const bar = el('u'); bar.style.height = `${Math.max(2, Math.round(n / max * 104))}px`;
+    return el('div', i === 4 ? 'bar hot' : 'bar', el('b','',String(n)), bar, el('small','',names[i]));
+  }))));
+  const rows = [...waiting, ...halted];
+  if (rows.length) app.append(el('div','list', ...rows.map(x =>
+    button('line ' + look(x)[0], () => { detail = x.code; render(); scrollTo(0,0); }, el('u'), el('span','',x.title || x.code), el('small','',todo(x))))));
+}
+function renderPiece(p){
   const [cls, state] = look(p), at = STAGES.indexOf(p.stage);
   const slot = el('div','stage','عم جيب المعاينة…');
   const steps = el('div','steps', ...STAGES.map((_,n) => el('u', n < at ? 'on' : n === at ? 'now' : '')));
   steps.setAttribute('role','img'); steps.setAttribute('aria-label', `المرحلة: ${p.stage}`);
-  app.append(el('div','hero', slot, el('div','info', el('b','',p.title || p.code),
-    el('div','meta', el('span','st ' + cls, state), el('span','',`${when(p)} · ${p.code}`)), steps)), panel(p, slot));
-  if (items.length > 1) app.append(button('second', () => { skip++; render(); }, 'التالي ←'));
+  app.append(button('back', () => { detail = null; render(); }, '→ رجوع'),
+    el('div','hero', slot, el('div','info', el('b','',p.title || p.code),
+      el('div','meta', el('span','st ' + cls, state), el('span','',`${when(p)} · ${p.code}`)), steps)), panel(p, slot));
 }
 function renderWeek(){
   const start = today(), days = [...Array(7)].map((_,i) => addDays(start,i));
@@ -182,7 +203,7 @@ function render(){
   }));
   app.replaceChildren(top);
   document.body.dataset.co = company;
-  document.querySelector('meta[name=theme-color]').content = company === 'brand' ? '#082F38' : '#F4EEE8';
+  document.querySelector('meta[name=theme-color]').content = company === 'brand' ? '#06232A' : '#081511';
   ({decide:renderDecide, week:renderWeek, rest:renderRest})[view]();
   const nStuck = own().filter(p => stuck(p) || late(p)).length;
   const tab = (v, ic, name, n) => { const b = button(v === view ? 'on' : '', () => go(v), icon(ic), el('span','', name, n ? el('i','',String(n)) : null)); b.setAttribute('aria-current', v === view); return b; };
@@ -214,6 +235,6 @@ async function load(){
     app.replaceChildren(el('h1','','أسبوعك'), el('div','err','ما قدرت اقرأ البيانات، فما بعرف شو الوضع هلق.'), button('primary', load, 'جرّب مرة تانية'));
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !open && view !== 'decide' && store.get()) load(); });
-setInterval(() => { if (!document.hidden && !open && view !== 'decide' && data && store.get()) load(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !open && !detail && store.get()) load(); });
+setInterval(() => { if (!document.hidden && !open && !detail && data && store.get()) load(); }, 60000);
 load();
