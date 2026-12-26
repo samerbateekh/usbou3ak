@@ -44,12 +44,30 @@ function look(p){
   if (p.stage === 'موافق عليه') return ['ok', 'جاهز'];
   return ['go', 'ماشي: ' + p.stage];
 }
+const ICONS = {
+  check:'<path d="M20 6 9 17l-5-5"/>', pen:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',
+  cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+  list:'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'
+};
+function icon(name){ const s = document.createElement('span'); s.setAttribute('aria-hidden','true'); s.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`; return s; }
+const STAGES = ['فكرة','سكربت وبريف','تصوير','إنتاج','جاهز للموافقة','موافق عليه','منشور'];
+const dayName = d => DAYS[new Date(d+'T00:00:00Z').getUTCDay()];
+const when = p => p.publish_date ? `${dayName(p.publish_date)} ${+p.publish_date.slice(8)}` : 'بلا يوم نشر';
 function card(p){
   const [cls, state] = look(p);
-  const txt = el('span','txt', el('b','',p.title || p.code), el('span','st',state), el('small','',`${CO[p.company] || p.company} · ${p.code}`));
+  const txt = el('span','txt', el('b','',p.title || p.code), el('span','st',state), el('small','',`${when(p)} · ${p.code}`));
   const c = button('card ' + cls, () => { open = open === p.code ? null : p.code; render(); }, el('span','thumb', p.kind || '؟'), txt);
   c.setAttribute('aria-expanded', open === p.code);
-  return open === p.code ? el('div','col', c, panel(p)) : c;
+  return open === p.code ? el('div','', c, panel(p)) : c;
+}
+const list = items => el('div','list', ...items.map(card));
+function week(){
+  const start = today();
+  return el('div','week', ...[...Array(7)].map((_,i) => {
+    const d = addDays(start,i), states = own().filter(p => p.publish_date === d).map(p => look(p)[0]);
+    const s = ['stop','you','go','ok'].find(x => states.includes(x));
+    return el('div', i ? 'd' : 'd today', dayName(d).replace('ال',''), el('b','',String(+d.slice(8))), el('u', s || ''));
+  }));
 }
 async function decide(p, action, extra = {}, retry = true){
   const s = store.get();
@@ -65,7 +83,7 @@ async function preview(p, slot){
   try {
     const r = await fetch(`${URL_}/storage/v1/object/sign/previews/${encodeURIComponent(p.code)}`, {method:'POST',
       headers:{...authHeaders(), 'Content-Type':'application/json'}, body:JSON.stringify({expiresIn:3600})});
-    if (!r.ok) { slot.textContent = 'ما في معاينة لهالقطعة لسا.'; return; }
+    if (!r.ok) { slot.textContent = 'ما في معاينة لهالقطعة لسا'; return; }
     const src = `${URL_}/storage/v1${(await r.json()).signedURL}`;
     const img = el('img','media'); img.alt = 'معاينة';
     img.onerror = () => { const v = el('video','media'); v.controls = true; v.playsInline = true; v.src = src; slot.replaceChildren(v); };
@@ -88,7 +106,7 @@ function uploader(p, slot, msg){
   };
   return el('div','col', b, input);
 }
-function panel(p){
+function panel(p, shown){
   const box = el('div','panel'), msg = el('div','err'); msg.hidden = true;
   const run = async (action, extra) => {
     box.querySelectorAll('button').forEach(b => b.disabled = true);
@@ -98,12 +116,14 @@ function panel(p){
       msg.hidden = false; box.querySelectorAll('button').forEach(b => b.disabled = false);
     }
   };
-  const slot = el('div','sub','عم جيب المعاينة…'); box.append(slot); preview(p, slot);
+  const slot = shown || el('div','sub','عم جيب المعاينة…');
+  if (!shown) box.append(slot);
+  preview(p, slot);
   if (p.samer_note) box.append(el('div','sub', 'ملاحظتك: ' + p.samer_note));
   if (/^https:\/\//.test(p.file_url || '')) { const a = el('a','file','افتح الملف'); a.href = p.file_url; a.target = '_blank'; a.rel = 'noopener noreferrer'; box.append(a); }
   const row = el('div','row');
   if (!p.code.startsWith('TEST-')) { box.append(el('div','sub','الأزرار هلق للتجربة بس، على قطع TEST.')); return box; }
-  if (p.stage === 'جاهز للموافقة' && !stuck(p)) row.append(button('primary', () => run('approve'), 'موافق'));
+  if (p.stage === 'جاهز للموافقة' && !stuck(p)) row.append(button('primary', () => run('approve'), icon('check'), 'موافق'));
   if (p.stage === 'فكرة') row.append(button('primary', () => run('pick'), 'اختار الفكرة'));
   if (p.stage === 'تصوير') row.append(button('primary', () => run('shot'), 'صوّرت'));
   if (p.stage === 'جاهز للموافقة' || p.stage === 'موافق عليه') row.append(button('second', () => {
@@ -111,7 +131,7 @@ function panel(p){
     const send = back => () => note.value.trim() ? run('edit', {p_note:note.value, p_back:back}) : note.focus();
     row.replaceChildren(note, button('second', send('سكربت وبريف'), 'رجّعها للسكربت'), button('second', send('إنتاج'), 'رجّعها للإنتاج'));
     note.focus();
-  }, 'تعديل'));
+  }, icon('pen'), 'تعديل'));
   if (p.stage !== 'منشور') { let sure = false; const x = button('link', () => { if (sure) return run('cancel'); sure = true; x.textContent = 'اكبس كمان مرة للإلغاء'; }, 'إلغاء القطعة'); row.append(x); }
   box.append(row, uploader(p, slot, msg), msg);
   return box;
@@ -122,28 +142,26 @@ const own = () => data.filter(p => p.company === company);
 function go(v){ view = v; open = null; skip = 0; render(); scrollTo(0,0); }
 
 function renderDecide(){
-  const list = own().filter(mine);
-  app.append(el('h1','','قرارك'));
-  if (!list.length) return app.append(el('div','card empty', el('span','txt', el('b','','ما في شي ناطرك'), el('small','', 'كلشي ماشي'))));
-  const i = skip % list.length, p = list[i], [cls, state] = look(p);
-  app.append(el('div','sub', `${i+1} من ${list.length}`),
-    el('div','card ' + cls, el('span','thumb', p.kind || '؟'), el('span','txt', el('b','',p.title || p.code), el('span','st',state), el('small','',p.code))),
-    panel(p));
-  if (list.length > 1) app.append(button('second', () => { skip++; render(); }, 'التالي ←'));
+  const items = own().filter(mine), i = items.length ? skip % items.length : 0, p = items[i];
+  app.append(el('h1','','قرارك', ...(p ? [el('span','',` ${i+1} من ${items.length}`)] : [])), week());
+  if (!p) return app.append(el('div','empty','ما في شي ناطرك'));
+  const [cls, state] = look(p), at = STAGES.indexOf(p.stage);
+  const slot = el('div','stage','عم جيب المعاينة…');
+  const steps = el('div','steps', ...STAGES.map((_,n) => el('u', n < at ? 'on' : n === at ? 'now' : '')));
+  steps.setAttribute('role','img'); steps.setAttribute('aria-label', `المرحلة: ${p.stage}`);
+  app.append(el('div','hero', slot, el('div','info', el('b','',p.title || p.code),
+    el('div','meta', el('span','st ' + cls, state), el('span','',`${when(p)} · ${p.code}`)), steps)), panel(p, slot));
+  if (items.length > 1) app.append(button('second', () => { skip++; render(); }, 'التالي ←'));
 }
 function renderWeek(){
   const start = today(), days = [...Array(7)].map((_,i) => addDays(start,i));
   const inWeek = own().filter(p => days.includes(p.publish_date));
   const ready = inWeek.filter(p => ['موافق عليه','منشور'].includes(p.stage) && !stuck(p)).length;
-  const fmt = d => `${+d.slice(8)} ${MONTHS[+d.slice(5,7)-1]}`;
-  app.append(el('h1','','أسبوعك'), el('div','sub', `${fmt(days[0])} – ${fmt(days[6])} · ${ready} من ${inWeek.length} جاهزين`));
+  app.append(el('h1','','أسبوعك', el('span','',` ${ready} من ${inWeek.length} جاهزين`)), week());
+  if (!inWeek.length) app.append(el('div','empty','ما في قطع هالأسبوع'));
   for (const d of days) {
-    const col = el('div','col');
     const items = inWeek.filter(p => p.publish_date === d);
-    if (items.length) col.append(...items.map(card));
-    else col.append(el('div','card empty small', el('span','txt', el('small','','ما في قطعة'))));
-    const date = el('div','date', DAYS[new Date(d+'T00:00:00Z').getUTCDay()], el('b','', String(+d.slice(8))));
-    app.append(el('div','day', date, col));
+    if (items.length) app.append(el('h2','', `${dayName(d)} ${+d.slice(8)} ${MONTHS[+d.slice(5,7)-1]}`), list(items));
   }
 }
 function renderRest(){
@@ -153,7 +171,7 @@ function renderRest(){
   for (const [title, items] of [['واقف', all.filter(stuck)], ['فات موعدها', all.filter(p => late(p) && !stuck(p))],
     ['ماشي هالأسبوع', rest.filter(p => p.publish_date && p.publish_date <= end)], ['بعدين', rest.filter(p => p.publish_date > end)],
     ['بلا يوم نشر', rest.filter(p => !p.publish_date)], ['منشور', all.filter(p => p.stage === 'منشور')]]) {
-    if (items.length) app.append(el('h2','', `${title} (${items.length})`), ...items.map(card));
+    if (items.length) app.append(el('h2','', `${title} (${items.length})`), list(items));
   }
 }
 function render(){
@@ -164,13 +182,13 @@ function render(){
   }));
   app.replaceChildren(top);
   document.body.dataset.co = company;
-  document.querySelector('meta[name=theme-color]').content = company === 'brand' ? '#082F38' : '#EFE4DA';
+  document.querySelector('meta[name=theme-color]').content = company === 'brand' ? '#082F38' : '#F4EEE8';
   ({decide:renderDecide, week:renderWeek, rest:renderRest})[view]();
   const nStuck = own().filter(p => stuck(p) || late(p)).length;
-  const tab = (v, name, n) => { const b = button(v === view ? 'on' : '', () => go(v), name, n ? el('i','',String(n)) : null); b.setAttribute('aria-current', v === view); return b; };
+  const tab = (v, ic, name, n) => { const b = button(v === view ? 'on' : '', () => go(v), icon(ic), el('span','', name, n ? el('i','',String(n)) : null)); b.setAttribute('aria-current', v === view); return b; };
   app.append(el('div','sub', `آخر تحديث ${loadedAt}`),
     button('link', () => { store.set(null); data = null; view = 'decide'; login(); }, 'تسجيل خروج'),
-    el('nav','', tab('decide','قرارك', own().filter(mine).length), tab('week','أسبوعك'), tab('rest','الباقي', nStuck)));
+    el('nav','', tab('decide','check','قرارك', own().filter(mine).length), tab('week','cal','أسبوعك'), tab('rest','list','الباقي', nStuck)));
 }
 function login(msg){
   delete document.body.dataset.co;
