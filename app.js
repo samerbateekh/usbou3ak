@@ -7,7 +7,7 @@ const CO = {airhomes:'Air Homes', brand:'البراند'};
 const app = document.getElementById('app');
 let data = null, view = 'decide', loadedAt = null, open = null; // open = كود القطعة المفتوحة
 let team = null, boss = null, report = false, linking = false, wake = {}; // boss = رقم المدير المفتوح
-let books = null, sales = null;
+let books = null, sales = null, asks = null;
 let company = 'airhomes', detail = null; // كل شركة لحالها
 try { if (CO[localStorage.getItem('co')]) company = localStorage.getItem('co'); } catch {}
 
@@ -134,7 +134,7 @@ function panel(p, shown){
   preview(p, slot);
   if (p.samer_note) box.append(el('div','sub', 'ملاحظتك: ' + p.samer_note));
   if (stuck(p)) box.append(el('div','box col', ...[['وقفت بمرحلة', p.stage], ['ليش', p.block_reason], ['البديل', p.tried], ['الخطوة الجاية', p.next_step],
-    ['صاحبها', p.owner], ['رئيسه', p.company === 'brand' ? 'مدير البراند الشخصي' : 'مدير ايرهومز']].map(([k, v]) => el('div','', el('div','lab',k), el('div','', v || 'غير معروف')))));
+    ['صاحبها', p.owner], ['رئيسه', p.company === 'brand' ? 'مدير البراند الشخصي' : 'مدير ايرهومز']].map(([k, v]) => el('div','', el('div','lab',k), el('div','', v || 'غير معروف'))), askBox('piece', p.code)));
   if (/^https:\/\//.test(p.file_url || '')) { const a = el('a','file','افتح الملف'); a.href = p.file_url; a.target = '_blank'; a.rel = 'noopener noreferrer'; box.append(a); }
   const row = el('div','row');
   if (!p.code.startsWith('TEST-')) { box.append(el('div','sub','الأزرار هلق للتجربة بس، على قطع TEST.')); return box; }
@@ -355,13 +355,38 @@ function saleItem(x){
   box.append(row, msg);
   return box;
 }
-const saleStuck = x => el('div','box col', el('b','',x.subject), ...[['ليش', x.block_reason], ['البديل', x.tried], ['الخطوة الجاية', x.next_step]].map(([k, v]) => el('div','', el('div','lab',k), el('div','', v || 'غير معروف'))));
+const saleStuck = x => el('div','box col', el('b','',x.subject), ...[['ليش', x.block_reason], ['البديل', x.tried], ['الخطوة الجاية', x.next_step]].map(([k, v]) => el('div','', el('div','lab',k), el('div','', v || 'غير معروف'))), askBox('sales', x.code));
 const saleDone = x => el('div','line unk', el('u'), el('span','',x.subject), el('small','', x.decision === 'موافق' ? 'وافقت' : x.samer_note || 'تعديل'));
 function renderSales(){
   app.append(el('h1','','المبيعات'));
   if (!sales) return app.append(el('div','empty','ما قدرت اقرأ المبيعات، فما بعرف إذا في شي ناطرك.'));
   app.append(el('div','col secs wide', ...[['s-wait','مسودات بدها موافقتك','ناطرة سامر',saleItem], ['s-stuck','الواقف','واقف',saleStuck], ['s-done','قررت، ناطر التنفيذ','انقرر',saleDone]]
     .map(([key, title, st, draw]) => { const items = salesOf(st); return fold(key, title, items.length, () => items.map(draw)); })));
+}
+// سؤال أو قرار على شي واقف: سؤال وجواب، مو شات
+async function fetchAsks(){
+  try {
+    const r = await fetch(`${URL_}/rest/v1/asks?select=*&order=id.asc`, {headers:authHeaders(), cache:'no-store'});
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+function askBox(kind, code){
+  if (!code.startsWith('TEST-')) return el('div','sub','السؤال هلق للتجربة بس، على TEST.');
+  if (!asks) return el('div','sub','ما قدرت اقرأ الأسئلة.');
+  const mineAsks = asks.filter(a => a.kind === kind && a.code === code);
+  const box = el('div','col', ...mineAsks.map(a => el('div','col', el('div','', el('div','lab','سؤالك'), el('div','', a.question)),
+    el('div','', el('div','lab','الرد'), el('div', a.answer ? '' : 'note', a.answer || 'ناطر رد')))));
+  if (mineAsks.some(a => !a.answer)) return box;
+  const note = el('textarea'); note.rows = 2; note.placeholder = 'اسأل أو قرّر';
+  const msg = el('div','err'); msg.hidden = true;
+  const send = button('second', async () => {
+    if (!note.value.trim()) return note.focus();
+    send.disabled = true; msg.hidden = true;
+    try { await rpc('owner_ask', {p_kind:kind, p_code:code, p_text:note.value}); note.value = ''; await load(); }
+    catch { msg.textContent = 'ما انبعت. حدّث الصفحة وجرّب.'; msg.hidden = false; send.disabled = false; }
+  }, 'ابعت');
+  box.append(note, send, msg);
+  return box;
 }
 const botRow = b => el('div','line ' + dot(eff(b)), el('u'), el('span','',b.name),
   el('small','', [eff(b) === b.state ? b.note || b.state : eff(b), stateTime(b)].filter(Boolean).join(' · ')));
@@ -402,6 +427,7 @@ async function load(){
     team = await fetchTeam();
     books = await fetchBooks();
     sales = await fetchSales();
+    asks = await fetchAsks();
     for (const k in CO) wake[k] = await rpc('owner_wake_status', {p_company:k}).catch(() => undefined);
     loadedAt = new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'}).format(new Date());
     render();
