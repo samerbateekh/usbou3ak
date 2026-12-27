@@ -132,6 +132,8 @@ function panel(p, shown){
   if (!shown) box.append(slot);
   preview(p, slot);
   if (p.samer_note) box.append(el('div','sub', 'ملاحظتك: ' + p.samer_note));
+  if (stuck(p)) box.append(el('div','box col', ...[['وقفت بمرحلة', p.stage], ['ليش', p.block_reason], ['البديل', p.tried], ['الخطوة الجاية', p.next_step],
+    ['صاحبها', p.owner], ['رئيسه', p.company === 'brand' ? 'مدير البراند الشخصي' : 'مدير ايرهومز']].map(([k, v]) => el('div','', el('div','lab',k), el('div','', v || 'غير معروف')))));
   if (/^https:\/\//.test(p.file_url || '')) { const a = el('a','file','افتح الملف'); a.href = p.file_url; a.target = '_blank'; a.rel = 'noopener noreferrer'; box.append(a); }
   const row = el('div','row');
   if (!p.code.startsWith('TEST-')) { box.append(el('div','sub','الأزرار هلق للتجربة بس، على قطع TEST.')); return box; }
