@@ -430,20 +430,19 @@ function tgBox(){
 }
 const botRow = b => el('div','line ' + dot(eff(b)), el('u'), el('span','',b.name),
   el('small','', [eff(b) === b.state ? b.note || b.state : eff(b), stateTime(b)].filter(Boolean).join(' · ')));
-// الجديد: شي صار ناطرك (أو إجا رد) بآخر يوم ولسا ما فتحته
+// ناطرك: كل شي بدو قرارك بيضل ظاهر لحتى تقرر. «جديد» = آخر يوم ولسا ما فتحته
 const seen = {
   list(){ try { return JSON.parse(localStorage.getItem('seen')) || []; } catch { return this.mem || []; } },
   add(id){ const v = [...this.list().filter(x => x !== id), id].slice(-200); this.mem = v; try { localStorage.setItem('seen', JSON.stringify(v)); } catch {} }
 };
 function fresh(){
-  const recent = t => Date.now() - Date.parse(t) < 24 * 3600e3, out = [];
-  const add = (id, at, co, v, kind, code, title) => { if (recent(at)) out.push({id:`${id}|${at}`, at, co, v, kind, code, title}); };
+  const days = t => Math.floor((Date.now() - Date.parse(t)) / 864e5), known = seen.list(), out = [];
+  const add = (id, at, co, v, kind, code, title) => out.push({id:`${id}|${at}`, at, co, v, kind, code, title, days:days(at), isNew: days(at) < 1 && !known.includes(`${id}|${at}`)});
   for (const p of data) if (mine(p)) add('p|' + p.code, p.updated_at, p.company, 'decide', 'piece', p.code, p.title || p.code);
   for (const x of sales || []) if (x.status === 'ناطرة سامر') add('s|' + x.code, x.updated_at, x.company, 'sales', 'sales', x.code, x.subject);
   for (const x of books || []) if (x.status === 'ناطرة سامر') add('b|' + x.code, x.updated_at, 'airhomes', 'book', 'book', x.code, `${x.flat}: ${x.issue}`);
-  for (const a of asks || []) if (a.answer) add('a|' + a.id, a.answered_at, a.company, a.kind === 'sales' ? 'sales' : 'decide', a.kind, a.code, 'وصلك رد: ' + a.code);
-  const known = seen.list();
-  return out.filter(x => !known.includes(x.id)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  for (const a of asks || []) if (a.answer && days(a.answered_at) < 1 && !known.includes(`a|${a.id}|${a.answered_at}`)) add('a|' + a.id, a.answered_at, a.company, a.kind === 'sales' ? 'sales' : 'decide', a.kind, a.code, 'وصلك رد: ' + a.code);
+  return out.sort((a, b) => b.isNew - a.isNew || Date.parse(b.at) - Date.parse(a.at));
 }
 // بتفتح على الشغلة بالظبط: من شريط «جديد» أو من رابط تلغرام
 function goTo(kind, code){
@@ -465,10 +464,14 @@ function fromLink(){
   history.replaceState(null, '', location.pathname);
   goTo(m[1], m[2]);
 }
+let allNews = false;
+const since = x => x.isNew ? 'جديد' : !(x.days >= 1) ? 'اليوم' : x.days === 1 ? 'من مبارح' : `من ${x.days} يوم`;
 function newStrip(items){
   if (!items.length) return null;
-  return el('div','news', el('div','lab', `جديد (${items.length})`), ...items.slice(0,3).map(x =>
-    button('line you', () => { seen.add(x.id); goTo(x.kind, x.code); }, el('u'), el('span','',x.title), el('small','', (x.co === 'brand' ? 'البراند' : 'Air Homes') + ' ‹'))));
+  const more = items.length > 3 ? button('link', () => { allNews = !allNews; render(); }, allNews ? 'اطوي' : `شوف الكل (${items.length})`) : null;
+  return el('div','news', el('div','lab', `ناطرك (${items.length})`), ...items.slice(0, allNews ? items.length : 3).map(x =>
+    button('line you', () => { seen.add(x.id); allNews = false; goTo(x.kind, x.code); }, el('u'), el('span','',x.title),
+      el('small', x.isNew ? 'hot' : '', since(x) + ' · ' + (x.co === 'brand' ? 'البراند' : 'Air Homes')))), more);
 }
 function render(){
   const top = el('div','switch', ...Object.entries(CO).map(([k, name]) => {
@@ -483,7 +486,7 @@ function render(){
   document.querySelector('meta[name=theme-color]').content = company === 'brand' ? '#F5EBDD' : '#F3EAD9';
   ({book:renderBook, decide:renderDecide, week:renderWeek, rest:renderRest, team:renderTeam, sales:renderSales})[view]();
   const nStuck = own().filter(p => stuck(p) || late(p)).length;
-  const tab = (v, ic, name, n) => { const b = button([v === view ? 'on' : '', news.some(x => x.v === v && x.co === company) ? 'new' : ''].join(' ').trim(), () => go(v), icon(ic), el('span','', name, n ? el('i','',String(n)) : null)); b.setAttribute('aria-current', v === view); return b; };
+  const tab = (v, ic, name, n) => { const b = button([v === view ? 'on' : '', news.some(x => x.isNew && x.v === v && x.co === company) ? 'new' : ''].join(' ').trim(), () => go(v), icon(ic), el('span','', name, n ? el('i','',String(n)) : null)); b.setAttribute('aria-current', v === view); return b; };
   app.append(el('div','sub', `آخر تحديث ${loadedAt}`),
     button('link', () => { store.set(null); data = null; view = 'decide'; login(); }, 'تسجيل خروج'),
     el('nav','', tab('decide','check','قرارك', own().filter(mine).length), tab('week','cal','أسبوعك'), tab('rest','list','الباقي', nStuck), company === 'airhomes' ? tab('book','home','الحجوزات', bookWaiting().length) : null, tab('sales','chat','المبيعات', salesOf('ناطرة سامر').length), tab('team','team','الفريق')));
