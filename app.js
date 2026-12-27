@@ -7,6 +7,7 @@ const CO = {airhomes:'Air Homes', brand:'البراند'};
 const app = document.getElementById('app');
 let data = null, view = 'decide', loadedAt = null, open = null; // open = كود القطعة المفتوحة
 let team = null, boss = null, report = false, linking = false, wake = {}; // boss = رقم المدير المفتوح
+let books = null;
 let company = 'airhomes', detail = null; // كل شركة لحالها
 try { if (CO[localStorage.getItem('co')]) company = localStorage.getItem('co'); } catch {}
 
@@ -54,6 +55,7 @@ function look(p){
   return ['go', 'ماشي: ' + p.stage];
 }
 const ICONS = {
+  home:'<path d="M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6"/>',
   check:'<path d="M20 6 9 17l-5-5"/>', pen:'<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',
   cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/>',
   team:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3.5 3.5 0 0 1 0 6M18 14c2 1 3 3 3 6"/>',
@@ -149,7 +151,7 @@ function panel(p, shown){
 function button(cls, onclick, ...kids){ const b = el('button', cls, ...kids); b.onclick = onclick; return b; }
 
 const own = () => data.filter(p => p.company === company);
-function go(v){ view = v; open = null; detail = null; boss = null; linking = false; render(); scrollTo(0,0); }
+function go(v){ report = false; view = v; open = null; detail = null; boss = null; linking = false; render(); scrollTo(0,0); }
 
 const num = n => String(n).padStart(2,'0');
 const todo = p => stuck(p) ? (p.block_reason || 'السبب غير معروف') : ({'فكرة':'اختار','تصوير':'صوّر','جاهز للموافقة':'وافق'}[p.stage] || 'شوف') + ' ‹';
@@ -235,7 +237,7 @@ const groupOf = m => team.filter(x => !x.manager && x.company === m.company && x
 function renderTeam(){
   app.append(...(boss === null ? [el('h1','','الفريق')] : []));
   if (!team) return app.append(el('div','empty','ما قدرت اقرأ الفريق، فما بعرف شو وضعه.'));
-  const bosses = team.filter(x => x.manager && (x.company === company || x.company === 'shared'));
+  const bosses = team.filter(x => x.manager && x.grp !== 'bookings' && (x.company === company || x.company === 'shared'));
   const m = bosses.find(x => x.id === boss);
   if (!m) {
     boss = null;
@@ -258,26 +260,70 @@ function renderTeam(){
     if (report) app.append(el('div','empty report', m.report || 'ما وصل تقرير لسا'));
   }
   if (m.grp === '') app.append(...wakeBox()); // التنبيه الفوري لمدير الشركة بس
-  const row = b => el('div','line ' + dot(eff(b)), el('u'), el('span','',b.name),
-    el('small','', [eff(b) === b.state ? b.note || b.state : eff(b), stateTime(b)].filter(Boolean).join(' · ')));
-  if (m.grp !== '' && m.grp !== 'followup') app.append(el('div','list', row(m)));
-  if (bots.length) app.append(el('h2','', `بوتات القسم (${bots.length})`), el('div','list', ...bots.map(row)));
+  if (m.grp !== '' && m.grp !== 'followup') app.append(el('div','list', botRow(m)));
+  if (bots.length) app.append(el('h2','', `بوتات القسم (${bots.length})`), el('div','list', ...bots.map(botRow)));
 }
+// الحجوزات (ايرهومز بس): قرارات ناطرة، ومعها مدير القسم وبوتاته
+async function fetchBooks(){
+  try {
+    const r = await fetch(`${URL_}/rest/v1/booking_items?select=*&status=neq.${encodeURIComponent('مسكّر')}&order=due_at.asc.nullslast,id.asc`, {headers:authHeaders(), cache:'no-store'});
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+const bookWaiting = () => (books || []).filter(x => x.status === 'ناطرة سامر');
+const dueText = x => x.due_at ? 'المهلة ' + new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/Istanbul', day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit'}).format(new Date(x.due_at)) : 'بلا مهلة';
+function bookItem(x){
+  const note = el('textarea'); note.rows = 2; note.placeholder = 'شو قرارك؟';
+  const msg = el('div','err'); msg.hidden = true;
+  const send = button('primary', async () => {
+    if (!note.value.trim()) return note.focus();
+    send.disabled = true; msg.hidden = true;
+    try { await rpc('owner_booking_decide', {p_id:x.id, p_note:note.value}); note.value = ''; await load(); }
+    catch { msg.textContent = 'ما انحفظ. حدّث الصفحة وجرّب.'; msg.hidden = false; send.disabled = false; }
+  }, 'ابعت قراري');
+  const late_ = x.due_at && Date.parse(x.due_at) < Date.now();
+  return el('div','box', el('div','col', el('div','lab', x.flat), el('b','',x.issue), x.need ? el('div','sub',x.need) : null,
+    el('div', late_ ? 'st stop' : 'note', dueText(x) + (late_ ? ' (فاتت)' : '')), note, send, msg));
+}
+function renderBook(){
+  app.append(el('h1','','الحجوزات'));
+  if (!books) app.append(el('div','empty','ما قدرت اقرأ الحجوزات، فما بعرف إذا في شي ناطرك.'));
+  else {
+    const waiting = bookWaiting(), decided = books.filter(x => x.status === 'انقرر');
+    app.append(el('h2','', `ناطرة قرارك (${waiting.length})`));
+    if (!waiting.length) app.append(el('div','empty','ما وصل شي ناطر قرارك'));
+    app.append(...waiting.map(bookItem));
+    if (decided.length) app.append(el('h2','', `قررت، ناطر التنفيذ (${decided.length})`), el('div','list', ...decided.map(x =>
+      el('div','line unk', el('u'), el('span','', `${x.flat}: ${x.issue}`), el('small','',x.samer_note || '')))));
+  }
+  if (!team) return app.append(el('div','empty','ما قدرت اقرأ فريق الحجوزات'));
+  const m = team.find(x => x.manager && x.grp === 'bookings');
+  if (!m) return;
+  const bots = groupOf(m);
+  const rep = button('second', () => { report = !report; render(); }, 'آخر تقرير');
+  rep.setAttribute('aria-expanded', report);
+  app.append(el('h2','',m.name), rep);
+  if (report) app.append(el('div','empty report', m.report || 'ما وصل تقرير لسا'));
+  app.append(el('div','list', botRow(m)), el('h2','', `بوتات القسم (${bots.length})`), el('div','list', ...bots.map(botRow)));
+}
+const botRow = b => el('div','line ' + dot(eff(b)), el('u'), el('span','',b.name),
+  el('small','', [eff(b) === b.state ? b.note || b.state : eff(b), stateTime(b)].filter(Boolean).join(' · ')));
 function render(){
   const top = el('div','switch', ...Object.entries(CO).map(([k, name]) => {
     const n = data.filter(p => p.company === k && mine(p)).length;
     const b = button(k === company ? 'on' : '', () => { company = k; linking = false; try { localStorage.setItem('co', k); } catch {} go(view); }, name, n ? el('i','',String(n)) : null);
     b.setAttribute('aria-pressed', k === company); return b;
   }));
+  if (view === 'book' && company !== 'airhomes') view = 'decide';
   app.replaceChildren(top);
   document.body.dataset.co = company;
   document.querySelector('meta[name=theme-color]').content = company === 'brand' ? '#F5EBDD' : '#F3EAD9';
-  ({decide:renderDecide, week:renderWeek, rest:renderRest, team:renderTeam})[view]();
+  ({book:renderBook, decide:renderDecide, week:renderWeek, rest:renderRest, team:renderTeam})[view]();
   const nStuck = own().filter(p => stuck(p) || late(p)).length;
   const tab = (v, ic, name, n) => { const b = button(v === view ? 'on' : '', () => go(v), icon(ic), el('span','', name, n ? el('i','',String(n)) : null)); b.setAttribute('aria-current', v === view); return b; };
   app.append(el('div','sub', `آخر تحديث ${loadedAt}`),
     button('link', () => { store.set(null); data = null; view = 'decide'; login(); }, 'تسجيل خروج'),
-    el('nav','', tab('decide','check','قرارك', own().filter(mine).length), tab('week','cal','أسبوعك'), tab('rest','list','الباقي', nStuck), tab('team','team','الفريق')));
+    el('nav','', tab('decide','check','قرارك', own().filter(mine).length), tab('week','cal','أسبوعك'), tab('rest','list','الباقي', nStuck), company === 'airhomes' ? tab('book','home','الحجوزات', bookWaiting().length) : null, tab('team','team','الفريق')));
 }
 function login(msg){
   delete document.body.dataset.co;
@@ -297,6 +343,7 @@ async function load(){
   try {
     data = await fetchPieces();
     team = await fetchTeam();
+    books = await fetchBooks();
     for (const k in CO) wake[k] = await rpc('owner_wake_status', {p_company:k}).catch(() => undefined);
     loadedAt = new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'}).format(new Date());
     render();
@@ -305,6 +352,6 @@ async function load(){
     app.replaceChildren(el('h1','','أسبوعك'), el('div','err','ما قدرت اقرأ البيانات، فما بعرف شو الوضع هلق.'), button('primary', load, 'جرّب مرة تانية'));
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !open && !detail && !report && !linking && store.get()) load(); });
-setInterval(() => { if (!document.hidden && !open && !detail && !report && !linking && data && store.get()) load(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !open && !detail && !report && !linking && !document.querySelector('textarea')?.value && store.get()) load(); });
+setInterval(() => { if (!document.hidden && !open && !detail && !report && !linking && !document.querySelector('textarea')?.value && data && store.get()) load(); }, 60000);
 load();
