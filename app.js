@@ -238,8 +238,8 @@ async function rpc(name, body){
   if (!r.ok) throw new Error(name + ' ' + r.status);
   return r.json();
 }
-function wakeBox(){
-  const co = company, state = wake[co];
+function wakeBox(co = company){
+  const state = wake[co];
   const toggle = button('second', () => { linking = !linking; render(); },
     state === 'set' ? 'التنبيه الفوري: مربوط ✓' : state === 'none' ? 'اربط التنبيه الفوري' : 'التنبيه الفوري: غير معروف');
   toggle.setAttribute('aria-expanded', linking);
@@ -326,7 +326,7 @@ function renderBook(){
   const bots = groupOf(m);
   const rep = button('second', () => { report = !report; render(); }, 'آخر تقرير');
   rep.setAttribute('aria-expanded', report);
-  app.append(el('h2','',m.name), rep);
+  app.append(el('h2','',m.name), rep, ...wakeBox('bookings'));
   if (report) app.append(el('div','empty report', m.report || 'ما وصل تقرير لسا'));
   app.append(el('div','list', botRow(m)), el('h2','', `بوتات القسم (${bots.length})`), el('div','list', ...bots.map(botRow)));
 }
@@ -428,7 +428,7 @@ async function load(){
     books = await fetchBooks();
     sales = await fetchSales();
     asks = await fetchAsks();
-    for (const k in CO) wake[k] = await rpc('owner_wake_status', {p_company:k}).catch(() => undefined);
+    for (const k of [...Object.keys(CO), 'bookings']) wake[k] = await rpc('owner_wake_status', {p_company:k}).catch(() => undefined);
     loadedAt = new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'}).format(new Date());
     render();
   } catch (err) {
