@@ -266,6 +266,7 @@ function renderTeam(){
   if (!m) {
     boss = null;
     if (!bosses.some(x => x.company === company)) app.append(el('div','empty','لسا ما ضفنا مدير هالقسم'));
+    app.append(...tgBox());
     return app.append(...bosses.map(b => {
       const bots = groupOf(b), group = b.grp === 'followup'; // المتابعة مجموعة، مو بوت إلو رئيس
       const stops = (group ? bots : [b, ...bots]).filter(x => eff(x) === 'في شي واقف').length;
@@ -395,6 +396,34 @@ function askBox(kind, code){
   box.append(note, send, msg);
   return box;
 }
+// تنبيه تلغرام لسامر: المفتاح بينحفظ بقاعدة البيانات وما بينقرا من جديد
+let tg;
+const TG_MSG = {nostart:'ما وصلتني رسالة منك. افتح البوت تبعك بتلغرام، اكبس Start، وبعدين «تأكد».', badtoken:'المفتاح ما انقبل. انسخه من BotFather مرة تانية.', wait:'لسا ما وصل الرد. استنى شوي واكبس «تأكد».'};
+function tgBox(){
+  const toggle = button('second', () => { linking = !linking; render(); }, tg === 'set' ? 'تنبيه تلغرام: شغال ✓' : 'اربط تنبيه تلغرام');
+  toggle.setAttribute('aria-expanded', linking);
+  if (!linking) return [toggle];
+  const key = el('input'); key.type = 'password'; key.placeholder = 'مفتاح البوت من BotFather'; key.dir = 'ltr'; key.autocomplete = 'new-password';
+  const msg = el('div','sub'); msg.hidden = true;
+  const say = t => { msg.textContent = t; msg.hidden = false; };
+  const check = async () => {
+    for (let i = 0; i < 4; i++) {
+      await new Promise(r => setTimeout(r, 2500));
+      tg = await rpc('owner_tg_check', {}).catch(() => 'wait');
+      if (tg !== 'wait') break;
+    }
+    if (tg === 'set') { key.value = ''; linking = false; render(); } else say(TG_MSG[tg] || 'حط المفتاح واكبس «حفظ».');
+  };
+  const save = button('primary', async () => {
+    if (!key.value.trim()) return key.focus();
+    save.disabled = true; say('عم تأكد…');
+    try { await rpc('owner_tg_set', {p_token:key.value}); await check(); }
+    catch { say(TG_MSG.badtoken); }
+    save.disabled = false;
+  }, 'حفظ');
+  const again = button('link', async () => { say('عم تأكد…'); await check(); }, 'تأكد');
+  return [toggle, el('div','col', el('div','sub','بتلغرام افتح \u2066@BotFather\u2069، ابعت \u2066/newbot\u2069، واختار اسم. بعدين افتح البوت الجديد واكبس Start، والزق مفتاحه هون.'), key, save, again, msg)];
+}
 const botRow = b => el('div','line ' + dot(eff(b)), el('u'), el('span','',b.name),
   el('small','', [eff(b) === b.state ? b.note || b.state : eff(b), stateTime(b)].filter(Boolean).join(' · ')));
 function render(){
@@ -435,6 +464,7 @@ async function load(){
     books = await fetchBooks();
     sales = await fetchSales();
     asks = await fetchAsks();
+    tg = await rpc('owner_tg_check', {}).catch(() => undefined);
     for (const k of [...Object.keys(CO), 'bookings']) wake[k] = await rpc('owner_wake_status', {p_company:k}).catch(() => undefined);
     loadedAt = new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'}).format(new Date());
     render();
