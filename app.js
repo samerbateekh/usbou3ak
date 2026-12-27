@@ -158,26 +158,46 @@ function go(v){ report = false; view = v; open = null; detail = null; boss = nul
 const num = n => String(n).padStart(2,'0');
 const todo = p => stuck(p) ? (p.block_reason || 'السبب غير معروف') : ({'فكرة':'اختار','تصوير':'صوّر','جاهز للموافقة':'وافق'}[p.stage] || 'شوف') + ' ‹';
 function box(cls, label, value, ...kids){ return el('div','box ' + cls, el('div','lab',label), el('div','big',num(value)), ...kids); }
+const unfolded = new Set(); // أقسام «قرارك» المفتوحة، كلها مطوية بالأول
+function tapBox(cls, label, value, keys, ...kids){
+  const b = button('box ' + cls, () => {
+    keys.forEach(k => unfolded.add(k)); render();
+    document.getElementById('sec-' + keys[0])?.scrollIntoView({block:'start', behavior:'smooth'});
+  }, el('div','lab',label), el('div','big',num(value)), ...kids);
+  return b;
+}
+function section([key, title, items]){
+  const on = unfolded.has(key);
+  const head = button('fold', () => { on ? unfolded.delete(key) : unfolded.add(key); render(); },
+    el('span','',`${title} (${items.length})`), el('span','', on ? '▴' : '▾'));
+  head.setAttribute('aria-expanded', on);
+  const body = !on ? null : !items.length ? el('div','empty','ما في شي هون') : el('div','list', ...items.map(x =>
+    button('line ' + look(x)[0], () => { detail = x.code; render(); scrollTo(0,0); }, el('u'), el('span','',x.title || x.code), el('small','',todo(x)))));
+  const s = el('div','col', head, body); s.id = 'sec-' + key;
+  return s;
+}
 function renderDecide(){
   const p = own().find(x => x.code === detail);
   if (p) return renderPiece(p);
   detail = null;
   const t = today(), end = addDays(t, 6), all = own(), waiting = all.filter(mine), halted = all.filter(stuck);
-  const ready = all.filter(x => ['موافق عليه','منشور'].includes(x.stage) && !stuck(x) && x.publish_date >= t && x.publish_date <= end).length;
+  const ready = all.filter(x => ['موافق عليه','منشور'].includes(x.stage) && !stuck(x) && x.publish_date >= t && x.publish_date <= end);
   const first = waiting.map(x => x.publish_date).filter(Boolean).sort()[0];
   const note = !first ? '' : first < t ? 'في قطعة فات موعدها' : first === t ? 'أقربها اليوم' : `أقربها ${dayName(first)} ${+first.slice(8)}`;
+  const approve = waiting.filter(x => x.stage === 'جاهز للموافقة'), pick = waiting.filter(x => x.stage === 'فكرة'), shoot = waiting.filter(x => x.stage === 'تصوير');
+  const other = waiting.filter(x => !approve.includes(x) && !pick.includes(x) && !shoot.includes(x));
+  const mineSecs = [['approve','بدها موافقتك',approve], ['pick','أفكار تختار منها',pick], ['shoot','بدها تصويرك',shoot], ['other','ناطرة ردك',other]].filter(x => x[2].length);
+  if (!mineSecs.length) mineSecs.push(['approve','ناطر قرارك',[]]);
   app.append(el('h1','', MONTHS[+t.slice(5,7)-1], el('span','',' ' + t.slice(0,4))));
-  app.append(box('lead', 'ناطر قرارك', waiting.length, el('div','note', note), el('div','ph p2'), el('div','ph p1')),
-    el('div','two', box('bad','واقف', halted.length), box('good','جاهز هالأسبوع', ready)));
+  app.append(tapBox('lead', 'ناطر قرارك', waiting.length, mineSecs.map(x => x[0]), el('div','note', note), el('div','ph p2'), el('div','ph p1')),
+    el('div','two', tapBox('bad','واقف', halted.length, ['stuck']), tapBox('good','جاهز هالأسبوع', ready.length, ['ready'])));
   const counts = STAGES.map(s => all.filter(x => x.stage === s).length), max = Math.max(1, ...counts);
   const names = ['فكرة','سكربت','تصوير','إنتاج','موافقتك','موافق','منشور'];
   app.append(el('div','box', el('div','lab','القطع بكل مرحلة'), el('div','chart', ...counts.map((n,i) => {
     const bar = el('u'); bar.style.height = `${Math.max(2, Math.round(n / max * 104))}px`;
     return el('div', i === 4 ? 'bar hot' : 'bar', el('b','',String(n)), bar, el('small','',names[i]));
   }))));
-  const rows = [...waiting, ...halted];
-  if (rows.length) app.append(el('div','list', ...rows.map(x =>
-    button('line ' + look(x)[0], () => { detail = x.code; render(); scrollTo(0,0); }, el('u'), el('span','',x.title || x.code), el('small','',todo(x))))));
+  app.append(el('div','col secs', ...[...mineSecs, ['stuck','الواقف',halted], ['ready','جاهز هالأسبوع',ready]].map(section)));
 }
 function renderPiece(p){
   const [cls, state] = look(p), at = STAGES.indexOf(p.stage);
