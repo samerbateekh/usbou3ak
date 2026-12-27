@@ -290,7 +290,7 @@ function renderTeam(){
 // الحجوزات (ايرهومز بس): قرارات ناطرة، ومعها مدير القسم وبوتاته
 async function fetchBooks(){
   try {
-    const r = await fetch(`${URL_}/rest/v1/booking_items?select=*&status=neq.${encodeURIComponent('مسكّر')}&order=due_at.asc.nullslast,id.asc`, {headers:authHeaders(), cache:'no-store'});
+    const r = await fetch(`${URL_}/rest/v1/booking_items?select=*&order=due_at.asc.nullslast,id.asc`, {headers:authHeaders(), cache:'no-store'});
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }
@@ -319,6 +319,8 @@ function renderBook(){
     app.append(...waiting.map(bookItem));
     if (decided.length) app.append(el('h2','', `قررت، ناطر التنفيذ (${decided.length})`), el('div','list', ...decided.map(x =>
       el('div','line unk', el('u'), el('span','', `${x.flat}: ${x.issue}`), el('small','',x.samer_note || '')))));
+    const closed = lastDone(books.filter(x => x.status === 'مسكّر'));
+    app.append(el('div','col secs', fold('b-closed', 'خلصت', closed.length, () => closed.map(x => doneCard(`${x.flat} · ${doneAt(x)}`, x.issue, x.samer_note, x.result)))));
   }
   if (!team) return app.append(el('div','empty','ما قدرت اقرأ فريق الحجوزات'));
   const m = team.find(x => x.manager && x.grp === 'bookings');
@@ -333,7 +335,7 @@ function renderBook(){
 // المبيعات: لكل شركة لحالها. القرار بيتسجل هون، والإرسال شغل المدير
 async function fetchSales(){
   try {
-    const r = await fetch(`${URL_}/rest/v1/sales_items?select=*&status=neq.${encodeURIComponent('مسكّر')}&order=id.asc`, {headers:authHeaders(), cache:'no-store'});
+    const r = await fetch(`${URL_}/rest/v1/sales_items?select=*&order=id.asc`, {headers:authHeaders(), cache:'no-store'});
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }
@@ -357,11 +359,16 @@ function saleItem(x){
 }
 const saleStuck = x => el('div','box col', el('b','',x.subject), ...[['ليش', x.block_reason], ['البديل', x.tried], ['الخطوة الجاية', x.next_step]].map(([k, v]) => el('div','', el('div','lab',k), el('div','', v || 'غير معروف'))), askBox('sales', x.code));
 const saleDone = x => el('div','line unk', el('u'), el('span','',x.subject), el('small','', x.decision === 'موافق' ? 'وافقت' : x.samer_note || 'تعديل'));
+// آخر عشرة خلصوا، الأحدث أول
+const lastDone = items => items.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice(0, 10);
+const doneCard = (lab, title, said, result) => el('div','box col', el('div','lab', lab), el('b','',title),
+  said ? el('div','sub','قرارك: ' + said) : null, el('div','', result || 'ما انكتبت نتيجة'));
+const doneAt = x => new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/Istanbul', day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit'}).format(new Date(x.updated_at));
 function renderSales(){
   app.append(el('h1','','المبيعات'));
   if (!sales) return app.append(el('div','empty','ما قدرت اقرأ المبيعات، فما بعرف إذا في شي ناطرك.'));
-  app.append(el('div','col secs wide', ...[['s-wait','مسودات بدها موافقتك','ناطرة سامر',saleItem], ['s-stuck','الواقف','واقف',saleStuck], ['s-done','قررت، ناطر التنفيذ','انقرر',saleDone]]
-    .map(([key, title, st, draw]) => { const items = salesOf(st); return fold(key, title, items.length, () => items.map(draw)); })));
+  app.append(el('div','col secs wide', ...[['s-wait','مسودات بدها موافقتك','ناطرة سامر',saleItem], ['s-stuck','الواقف','واقف',saleStuck], ['s-done','قررت، ناطر التنفيذ','انقرر',saleDone], ['s-closed','خلصت','مسكّر', x => doneCard(doneAt(x), x.subject, x.samer_note || x.decision, x.result)]]
+    .map(([key, title, st, draw]) => { const items = st === 'مسكّر' ? lastDone(salesOf(st)) : salesOf(st); return fold(key, title, items.length, () => items.map(draw)); })));
 }
 // سؤال أو قرار على شي واقف: سؤال وجواب، مو شات
 async function fetchAsks(){
