@@ -98,8 +98,13 @@ async function preview(p, slot){
       headers:{...authHeaders(), 'Content-Type':'application/json'}, body:JSON.stringify({expiresIn:3600})});
     if (!r.ok) { slot.textContent = 'ما في معاينة لهالقطعة لسا'; return; }
     const src = `${URL_}/storage/v1${(await r.json()).signedURL}`;
+    // آيفون بيعرض الفيديو جوّا <img> صامت وبلا أزرار، فمنقرر من نوع الملف
+    const video = () => { const v = el('video','media'); v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.src = src + '#t=0.1'; slot.replaceChildren(v); };
+    const stop = new AbortController(), head = await fetch(src, {signal:stop.signal});
+    const type = head.headers.get('content-type') || ''; stop.abort();
+    if (type.startsWith('video/')) return video();
     const img = el('img','media'); img.alt = 'معاينة';
-    img.onerror = () => { const v = el('video','media'); v.controls = true; v.playsInline = true; v.src = src; slot.replaceChildren(v); };
+    img.onerror = video;
     img.src = src; slot.replaceChildren(img);
   } catch { slot.textContent = 'ما قدرت جيب المعاينة.'; }
 }
